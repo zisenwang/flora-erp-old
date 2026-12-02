@@ -428,7 +428,7 @@ export default function SalesIn({ kind = 'order' }: Props) {
                     <td>&nbsp;{p.code}&nbsp;</td>
                     <td>&nbsp;<em className={styles.spec}>{p.spec ?? ''}</em>&nbsp;</td>
                     <td>&nbsp;{p.name}&nbsp;</td>
-                    <td>&nbsp;{p.grade ?? ''}&nbsp;</td>
+                    <td className={sales.grade}>&nbsp;{p.grade ?? ''}&nbsp;</td>
                     <td>&nbsp;{p.unitsPerPiece ?? ''}&nbsp;</td>
                     <td>&nbsp;{p.unit ?? ''}&nbsp;</td>
                     {!isReturn && <td className={styles.stock}>&nbsp;{p.stock}&nbsp;</td>}

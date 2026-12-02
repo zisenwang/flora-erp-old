@@ -12,7 +12,7 @@ import { codeEquals } from '@/utils/codeMatch'
 type SortKey = 'code' | 'name' | 'stock'
 
 interface Filters {
-  field: 'supplier' | 'code' | 'name'
+  field: 'supplier' | 'code' | 'name' | 'spec'
   keyword: string
   sort: SortKey
   order: 'asc' | 'desc'
@@ -77,6 +77,7 @@ export default function InventoryList() {
       switch (applied.field) {
         case 'code': return p.code.toLowerCase().includes(q)
         case 'name': return p.name.toLowerCase().includes(q)
+        case 'spec': return (p.spec ?? '').toLowerCase().includes(q)
         case 'supplier':
         default:
           return codeEquals(p.supplierCode, q) || (p.supplierName ?? '').toLowerCase().includes(q)
@@ -135,6 +136,7 @@ export default function InventoryList() {
           <option value="supplier">供货商</option>
           <option value="code">产品编码</option>
           <option value="name">产品名称</option>
+          <option value="spec">产品规格</option>
         </select>
         <input className={styles.kwInput} type="text" value={form.keyword} onChange={e => setField('keyword', e.target.value)} />
         <select value={form.sort} onChange={e => setField('sort', e.target.value as SortKey)}>

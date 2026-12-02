@@ -137,3 +137,9 @@
 .payNotes {
   width: 270px;
 }
+
+/* 产品表 等级 text — pink bold, like 规格 (customer request 12-2) */
+.grade {
+  color: #FF0099;
+  font-weight: bold;
+}
