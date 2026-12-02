@@ -159,6 +159,7 @@ export default function SalesView({ kind = 'order' }: Props) {
         </table>
 
         <input className={styles.backBtn} type="button" value="返回上页" onClick={() => navigate(-1)} />
+        &nbsp;<input className={styles.backBtn} type="button" value="打印" onClick={() => window.open(isReturn ? `/print/sales-return/${id}` : `/print/sales/${id}`, '_blank')} />
 
         <div className={styles.infoBox}>
           <div className={styles.infoTitle}>客户\供应商\部门信息</div>

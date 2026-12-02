@@ -146,6 +146,7 @@ export default function PurchaseView({ kind }: Props) {
         </table>
 
         <input className={styles.backBtn} type="button" value="返回上页" onClick={() => navigate(-1)} />
+        &nbsp;<input className={styles.backBtn} type="button" value="打印" onClick={() => window.open(kind === 'order' ? `/print/purchase/${id}` : `/print/purchase-return/${id}`, '_blank')} />
 
         <div className={styles.infoBox}>
           <div className={styles.infoTitle}>客户\供应商\部门信息</div>
