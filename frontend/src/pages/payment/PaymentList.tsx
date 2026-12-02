@@ -21,6 +21,8 @@ interface Filters {
   end: string
   field: string
   keyword: string
+  payStart: string   // 收款日期 range (slash date text, '' = no limit): orders with a 收款 dated within it
+  payEnd: string
 }
 
 const SEARCH_FIELDS = [
@@ -61,14 +63,17 @@ export default function PaymentList() {
   // applied filters + view + page live in the URL (?start=&end=&field=&keyword=&view=&page=),
   // so 收款 → back shows the same list
   const [query, setQuery] = useQueryFilters({
-    start: monthStart(), end: toSlashDate(), field: 'customerCode', keyword: '', view: 'all' as View, page: '1',
+    start: monthStart(), end: toSlashDate(), field: 'customerCode', keyword: '', payStart: '', payEnd: '',
+    view: 'all' as View, page: '1',
   })
   const applied = useMemo<Filters>(() => ({
     start: query.start,
     end: query.end,
     field: SEARCH_FIELDS.some(f => f.value === query.field) ? query.field : 'customerCode',
     keyword: query.keyword,
-  }), [query.start, query.end, query.field, query.keyword])
+    payStart: query.payStart,
+    payEnd: query.payEnd,
+  }), [query.start, query.end, query.field, query.keyword, query.payStart, query.payEnd])
   const view: View = query.view === 'paid' || query.view === 'unpaid' ? query.view : 'all'
   const [form, setForm] = useState<Filters>(applied)
   useEffect(() => { setForm(applied) }, [applied])
@@ -106,18 +111,36 @@ export default function PaymentList() {
   // 收款方式 = the distinct methods of the order's 收款 records
   const paymentMethods = (id: number) =>
     [...new Set((paymentsByOrder[id] ?? []).map(p => p.method).filter(Boolean))].join('、')
+  // 收款日期 = the distinct dates of the order's 收款 records
+  const paymentDates = (id: number) =>
+    [...new Set((paymentsByOrder[id] ?? []).map(p => toSlashDate(p.paymentDate)))].join('、')
 
-  const liveOrders = orders.filter(o => !isVoided(o.status) && matches(applied, o, paymentMethods(o.id)))
+  // 收款日期 search: keep orders with at least one 收款 dated within the range
+  const payFrom = parseSlashDate(applied.payStart)
+  const payTo = parseSlashDate(applied.payEnd)
+  const hasPayRange = !!(payFrom || payTo)
+  const inPayRange = (p: Payment) => {
+    const d = p.paymentDate.slice(0, 10)
+    return (!payFrom || d >= payFrom) && (!payTo || d <= payTo)
+  }
+  const paidInRange = (id: number) => !hasPayRange || (paymentsByOrder[id] ?? []).some(inPayRange)
+
+  const liveOrders = orders.filter(o =>
+    !isVoided(o.status) && matches(applied, o, paymentMethods(o.id)) && paidInRange(o.id))
   const unpaidOrders = liveOrders.filter(o => !isPaid(o.paymentStatus))
   const rows = view === 'all' ? liveOrders
     : view === 'paid' ? liveOrders.filter(o => isPaid(o.paymentStatus))
     : unpaidOrders
 
-  // 本期收款 = 收款 dated within the range; 应收金额 / 未收款订单 = 未收款 orders dated within it
-  const from = parseSlashDate(applied.start)
-  const to = parseSlashDate(applied.end)
+  // 本期收款 = 收款 dated within the 收款日期 range (or, when that is empty, the 开单 range);
+  // 应收金额 / 未收款订单 = 未收款 orders dated within the 开单 range
+  const from = hasPayRange ? payFrom : parseSlashDate(applied.start)
+  const to = hasPayRange ? payTo : parseSlashDate(applied.end)
   const collected = payments
-    .filter(p => (!from || p.paymentDate >= from) && (!to || p.paymentDate <= to) && matches(applied, p, p.method ?? ''))
+    .filter(p => {
+      const d = p.paymentDate.slice(0, 10)
+      return (!from || d >= from) && (!to || d <= to) && matches(applied, p, p.method ?? '')
+    })
     .reduce((s, p) => s + p.amount, 0)
   const receivable = unpaidOrders.reduce((s, o) => s + o.totalAmount, 0)
   // 未收款总额 = every 未收款 order regardless of the date range (still follows the search)
@@ -142,12 +165,14 @@ export default function PaymentList() {
   function handleSearch() {
     if (form.start && !parseSlashDate(form.start)) { alert('开始日期格式不正确，例如 2026/10/1'); return }
     if (form.end && !parseSlashDate(form.end)) { alert('结束日期格式不正确，例如 2026/10/1'); return }
+    if (form.payStart && !parseSlashDate(form.payStart)) { alert('收款开始日期格式不正确，例如 2026/10/1'); return }
+    if (form.payEnd && !parseSlashDate(form.payEnd)) { alert('收款结束日期格式不正确，例如 2026/10/1'); return }
     setQuery({ ...form, keyword: form.keyword.trim() })
     setReloadKey(k => k + 1)
   }
 
   function handleShowAll() {
-    setQuery({ start: '', end: '', field: form.field, keyword: '' })
+    setQuery({ start: '', end: '', field: form.field, keyword: '', payStart: '', payEnd: '' })
   }
 
   // 新增收款 / 收款 come back here with the same search (PaymentNew goes back to `from`)
@@ -170,14 +195,14 @@ export default function PaymentList() {
   function handleExport() {
     exportRows(
       `${VIEW_NAME[view]}_${rangeName(applied.start, applied.end)}`,
-      ['客户', '日期', '单号', '金额', '已收金额', '收款方式', '收款状态', '经办人', '备注'],
+      ['客户', '日期', '单号', '金额', '已收金额', '收款方式', '收款日期', '收款状态', '经办人', '备注'],
       [
         ...rows.map(o => [
           `${o.customerCode}.${o.customerName}`, toSlashDate(o.orderDate), o.orderNo, num(o.totalAmount),
-          num(paidAmount(o.id)), paymentMethods(o.id), isPaid(o.paymentStatus) ? '已收款' : '未收款', o.operator, paymentNotes(o.id),
+          num(paidAmount(o.id)), paymentMethods(o.id), paymentDates(o.id), isPaid(o.paymentStatus) ? '已收款' : '未收款', o.operator, paymentNotes(o.id),
         ]),
         ['总计', '', '', num(rows.reduce((s, o) => s + o.totalAmount, 0)),
-          num(rows.reduce((s, o) => s + paidAmount(o.id), 0)), '', '', '', ''],
+          num(rows.reduce((s, o) => s + paidAmount(o.id), 0)), '', '', '', '', ''],
       ],
     )
   }
@@ -190,7 +215,7 @@ export default function PaymentList() {
       <td colSpan={3} className={styles.r}>{label}</td>
       <td className={`${styles.c} ${styles.hatch}`}>&nbsp;{fmt(amountOf(list))}</td>
       <td className={`${styles.c} ${styles.hatch}`}>&nbsp;{fmt(paidOf(list))}</td>
-      <td colSpan={5}>&nbsp;</td>
+      <td colSpan={6}>&nbsp;</td>
     </tr>
   )
 
@@ -219,6 +244,10 @@ export default function PaymentList() {
         <input type="button" value="已收款" onClick={() => setView('paid')} />
         <input type="button" value="未收款" onClick={() => setView('unpaid')} />
         <input type="button" value="全部订单" onClick={() => setView('all')} />
+        &nbsp;&nbsp;
+        收款日期 从<input className={styles.dateInput} type="text" value={form.payStart} onChange={e => setField('payStart', e.target.value)} />
+        至<input className={styles.dateInput} type="text" value={form.payEnd} onChange={e => setField('payEnd', e.target.value)} />
+        <input type="submit" value="查找" />
         &nbsp;<ExcelButton onClick={handleExport} />
       </form>
 
@@ -244,6 +273,7 @@ export default function PaymentList() {
               <col className={pay.wAmount} />
               <col className={pay.wAmount} />
               <col className={pay.wMethod} />
+              <col className={pay.wDate} />
               <col className={pay.wStatus} />
               <col className={pay.wOperator} />
               <col className={pay.wNotes} />
@@ -257,6 +287,7 @@ export default function PaymentList() {
                 <th>&nbsp;金额&nbsp;</th>
                 <th>&nbsp;已收金额&nbsp;</th>
                 <th>&nbsp;收款方式&nbsp;</th>
+                <th>&nbsp;收款日期&nbsp;</th>
                 <th>&nbsp;收款状态&nbsp;</th>
                 <th>&nbsp;经办人&nbsp;</th>
                 <th>&nbsp;备注&nbsp;</th>
@@ -275,6 +306,7 @@ export default function PaymentList() {
                     <td className={`${styles.c} ${styles.bold}`}>&nbsp;{fmt(o.totalAmount)}&nbsp;</td>
                     <td className={styles.c}>&nbsp;{received ? fmt(received) : ''}&nbsp;</td>
                     <td className={styles.c}>&nbsp;{paymentMethods(o.id)}&nbsp;</td>
+                    <td className={styles.c}>&nbsp;{paymentDates(o.id)}&nbsp;</td>
                     <td className={styles.c}>
                       &nbsp;<span className={paid ? styles.paid : pay.unpaidText}>{paid ? '已收款' : '未收款'}</span>&nbsp;
                     </td>
@@ -296,7 +328,7 @@ export default function PaymentList() {
 
         {/* ── Legend ── */}
         <div className={styles.legend}>
-          日期为开单日期，本期收款按收款日期统计。少收款的单据也算已收款。点击单号查看销售单，点击收款录入收款，点击删除删除该单的收款记录。
+          日期为开单日期，收款日期为该单收款记录的日期。填写收款日期范围后只显示在该范围内有收款的单据，本期收款按该范围统计。少收款的单据也算已收款。点击单号查看销售单，点击收款录入收款，点击删除删除该单的收款记录。
         </div>
 
         {/* ── Pager ── */}

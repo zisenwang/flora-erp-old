@@ -3,7 +3,7 @@
 /* fixed column widths (备注 kept narrow, long notes cut with … — hover shows all) */
 .list {
   table-layout: fixed;
-  width: 1170px;
+  width: 1250px;
 }
 
 .wCustomer { width: 170px; }
@@ -13,7 +13,7 @@
 .wMethod { width: 100px; }
 .wStatus { width: 100px; }
 .wOperator { width: 100px; }
-.wNotes { width: 330px; }
+.wNotes { width: 300px; }
 .wOps { width: 80px; }
 
 .list td {
