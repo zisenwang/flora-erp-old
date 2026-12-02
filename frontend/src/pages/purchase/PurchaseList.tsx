@@ -158,8 +158,9 @@ export default function PurchaseList({ mode }: Props) {
             kind: 'return', id: r.id, no: r.returnNo,
             supplier: `${r.supplierCode} ${r.supplierName}`,
             date: dayjs(r.returnDate).format('YYYY-MM-DD'),
-            qty: r.totalQty, amount: r.totalAmount, pieces: r.totalPieces,
-            discount: null, final: r.totalAmount,
+            // 采退单 count against purchases (like 销售单据): negative, so the totals are net
+            qty: -r.totalQty, amount: -r.totalAmount, pieces: r.totalPieces,
+            discount: null, final: -r.totalAmount,
             operator: r.operator ?? '', notes: r.notes ?? '',
           })),
         ].filter(r => !docs || docs.has(`${r.kind}-${r.id}`)).sort(byDateDesc)))
